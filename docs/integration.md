@@ -43,13 +43,31 @@ Jeżeli zespół otwiera te PR przed scaleniem zależności, opublikuj wskazane 
 
 [Ochrona gałęzi GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) · [Zmiana podstawy PR](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/changing-the-base-branch-of-a-pull-request)
 
-## Dalszy zakres wariantu A
+## Etap UrbanPulse — gałęzie i przegląd
 
-| Rola | Funkcjonalność UrbanPulse |
-|---|---|
-| Domain & QA | Model i reguły raportowania incydentów, pomiar odległości do przystanku lub pojazdu, granica 150 m, testy brzegowe z mockami i zamrożonym zegarem |
-| Data & Security | Telemetria GPS i komunikaty dyspozytorskie TRISTAR, mapowanie adresów i dat, lokalne przechowywanie incydentów i zapytania przestrzenne |
-| UI & State | Lista i formularz incydentów, komunikaty, zapis optymistyczny z rollbackiem |
-| Hardware & DevOps | Wyświetlanie pojazdów w obszarze mapy, konfiguracja zespołowej kompilacji, weryfikacja APK przez scrcpy |
+Wszystkie gałęzie z pierwszej tabeli nadal istnieją. Służą jako podstawa i mają status „przeniesiono i zweryfikowano lokalnie”. `main` zachowuje wyłącznie swój pierwszy commit `dd11492`.
 
-Osobno zweryfikuj istniejące ograniczenia offline. Przystanki i ulubione mają lokalny zapis. Odjazdy są pobierane na żywo, a Leaflet i kafelki mapy zależą od sieci. Sprawdź scenariusze zimnego startu bez sieci, odmowy uprawnień GPS oraz błędu zapisu do SQLite na urządzeniu.
+| Nowa gałąź | Zakres | Rola | Rodzic / zależności | Pierwsza baza PR | Stan |
+|---|---|---|---|---|---|
+| `feature/urbanpulse-plan` | Audyt bazowy i plan | Domain & QA | `feature/map` | `feature/map` | Gotowa do review |
+| `feature/incident-domain` | Geofencing, typy domeny i testy | Domain & QA | `feature/domain` | `feature/domain` | 18 testów, typy i lint |
+| `feature/transit-data` | BB pojazdów, BSK, cache i incydenty w SQLite | Data & Security | `incident-domain`, `ztm-api`, `sqlite-auth` | Wspólna baza `39e6f98` | 27 testów, typy i lint |
+| `feature/mobility-ui` | Odjazdy offline, komunikaty, formularz, historia i rollback | UI & State | `feature/map`, `transit-data` | Wspólna baza `9f2e2a1` | 26 testów, typy i lint |
+| `feature/live-map` | Pojazdy, Leaflet offline, mostek i GPS | Hardware & DevOps | `feature/mobility-ui` | `feature/mobility-ui` | 28 testów, typy i lint, smoke Chromium w integracji |
+| `feature/android-delivery` | Tożsamość, CI i EAS | Hardware & DevOps | `feature/native-config` | `feature/native-config` | Konfiguracja i YAML lokalnie, podpisany APK do wykonania |
+| `feature/urbanpulse-audit` | Końcowy audyt, instrukcja integracji i status planu | Domain & QA | `live-map`, ostatni `transit-data`, `android-delivery`, `urbanpulse-plan` | Wspólna baza `1c3273b` | Drzewo integracyjne, 31 testów, eksport Android i iOS |
+
+```text
+feature/domain -> incident-domain
+incident-domain + ztm-api + sqlite-auth -> transit-data
+feature/map + transit-data -> mobility-ui -> live-map
+feature/native-config -> android-delivery
+feature/map -> urbanpulse-plan
+live-map + transit-data (ostatnie poprawki) + android-delivery + urbanpulse-plan -> urbanpulse-audit
+```
+
+Stosy można przeglądać równolegle. Gałęzie pojedynczych zależności porównuj od razu z rodzicem. Do przeglądu wielokrotnych zależności zapisz wskazany SHA jako tymczasowy ref `feature/review-*-base`. Po wejściu wszystkich zależności do `main` przestaw bazę istniejącego PR na `main`, przejrzyj odświeżony diff, ponów testy i w razie potrzeby zatwierdzenie. Scalanie typu merge commit zachowuje SHA wymagane przez stos.
+
+Na końcu scalaj gałęzie, gdy ich zależności są gotowe. `incident-domain` i `android-delivery` mogą wejść wcześniej. Po podstawach potrzebne są `transit-data`, `mobility-ui` i `live-map`. `urbanpulse-plan` można przeglądać od gotowego `feature/map`. Końcowa gałąź dokumentacyjna opiera się na zweryfikowanej integracji.
+
+[Plan i status prac](urbanpulse-plan.md) · [Audyt](requirements-audit.md) · [APK i obrona](android-delivery.md)
