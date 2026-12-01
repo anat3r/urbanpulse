@@ -91,12 +91,10 @@ export class SqliteStopRepository implements IStopRepository {
   }
 
   public async saveFavorite(userId: string, stop: Stop): Promise<void> {
-    const database = await getDatabase();
     const row = SqliteStopMapper.toRow(stop);
-    await database.withExclusiveTransactionAsync(async (transaction) => {
+    await queueDatabaseWrite((database) => database.withExclusiveTransactionAsync(async (transaction) => {
       const user = await transaction.getFirstAsync<{ id: string }>(
-        'SELECT id FROM users WHERE id = ?',
-        userId
+        'SELECT id FROM users WHERE id = ?', userId
       );
       if (!user) throw new Error('Użytkownik nie istnieje.');
       await transaction.runAsync(
@@ -107,30 +105,21 @@ export class SqliteStopRepository implements IStopRepository {
       await transaction.runAsync(
         `INSERT INTO favorites (user_id, stop_id, note) VALUES (?, ?, ?)
          ON CONFLICT(user_id, stop_id) DO UPDATE SET note = excluded.note`,
-        userId,
-        stop.stopId,
-        stop.notes ?? ''
+        userId, stop.stopId, stop.notes ?? ''
       );
-    });
+    }));
   }
 
   public async removeFavorite(userId: string, stopId: number): Promise<void> {
-    const database = await getDatabase();
-    await database.runAsync(
-      'DELETE FROM favorites WHERE user_id = ? AND stop_id = ?',
-      userId,
-      stopId
-    );
+    await queueDatabaseWrite((database) => database.runAsync(
+      'DELETE FROM favorites WHERE user_id = ? AND stop_id = ?', userId, stopId
+    ));
   }
 
   public async updateFavoriteNote(userId: string, stopId: number, note: string): Promise<void> {
-    const database = await getDatabase();
-    const result = await database.runAsync(
-      'UPDATE favorites SET note = ? WHERE user_id = ? AND stop_id = ?',
-      note,
-      userId,
-      stopId
-    );
+    const result = await queueDatabaseWrite((database) => database.runAsync(
+      'UPDATE favorites SET note = ? WHERE user_id = ? AND stop_id = ?', note, userId, stopId
+    ));
     if (result.changes === 0) throw new Error('Przystanek nie jest zapisany w ulubionych.');
   }
 }
