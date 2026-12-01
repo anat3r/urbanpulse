@@ -88,6 +88,7 @@ function RootLayoutNav() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="auth" options={{ title: 'Konto' }} />
         <Stack.Screen name="favorites" options={{ title: 'Ulubione' }} />
+        <Stack.Screen name="report" options={{ title: 'Zgłoś incydent', presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>
   );
