@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { TRANSIT_SCHEMA } from './transitSchema';
 
 const DATABASE_NAME = 'stop-scout.db';
 
@@ -10,6 +11,7 @@ async function openAndInitialize(): Promise<SQLite.SQLiteDatabase> {
   await database.execAsync(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY NOT NULL,
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -42,6 +44,7 @@ async function openAndInitialize(): Promise<SQLite.SQLiteDatabase> {
   if (!names.has('stop_type')) await database.execAsync('ALTER TABLE stops ADD COLUMN stop_type TEXT');
   if (!names.has('zone_name')) await database.execAsync('ALTER TABLE stops ADD COLUMN zone_name TEXT');
 
+  await database.execAsync(TRANSIT_SCHEMA);
   return database;
 }
 
@@ -53,4 +56,12 @@ export function getDatabase(): Promise<SQLite.SQLiteDatabase> {
     });
   }
   return databasePromise;
+}
+
+let writeTail: Promise<void> = Promise.resolve();
+
+export function queueDatabaseWrite<T>(operation: (db: SQLite.SQLiteDatabase) => Promise<T>): Promise<T> {
+  const write = writeTail.then(async () => operation(await getDatabase()));
+  writeTail = write.then(() => undefined, () => undefined);
+  return write;
 }
