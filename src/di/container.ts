@@ -1,3 +1,8 @@
+import { TristarClient } from '../infrastructure/api/TristarClient';
+import { SqliteIncidentRepository } from '../infrastructure/storage/SqliteIncidentRepository';
+import { SqliteTransitCache } from '../infrastructure/storage/SqliteTransitCache';
+import { MonitorTransitUseCase } from '../use-cases/MonitorTransitUseCase';
+import { PrepareIncidentUseCase } from '../use-cases/PrepareIncidentUseCase';
 import { ZtmApiClient } from '../infrastructure/api/ZtmApiClient';
 import { BcryptPasswordHasher } from '../infrastructure/auth/BcryptPasswordHasher';
 import { CryptoUserIdGenerator } from '../infrastructure/auth/CryptoUserIdGenerator';
@@ -18,12 +23,19 @@ function createContainer() {
   const idGenerator = new CryptoUserIdGenerator();
   const locationService = new ExpoLocationService();
 
+  const incidentRepository = new SqliteIncidentRepository();
+  const transitCache = new SqliteTransitCache();
+  const liveDepartures = new GetLiveDeparturesUseCase(apiRepository);
+
   return {
+    incidentRepository,
+    monitorTransit: new MonitorTransitUseCase(new TristarClient(), transitCache, liveDepartures),
+    prepareIncident: new PrepareIncidentUseCase(stopRepository, transitCache, locationService, idGenerator),
     apiRepository,
     stopRepository,
     authRepository,
     locationService,
-    getLiveDepartures: new GetLiveDeparturesUseCase(apiRepository),
+    getLiveDepartures: liveDepartures,
     syncStops: new SyncStopsUseCase(stopRepository, apiRepository),
     registerUser: new RegisterUserUseCase(authRepository, passwordHasher, idGenerator),
     loginUser: new LoginUserUseCase(authRepository, passwordHasher),
