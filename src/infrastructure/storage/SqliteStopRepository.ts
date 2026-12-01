@@ -1,8 +1,10 @@
+import bundledStops from '../api/data/stops.json';
+import { ZtmApiMapper } from '../api/mappers/ZtmApiMapper';
 import type { Stop } from '../../domain/entities/Stop';
 import type { IStopRepository } from '../../domain/repositories/IStopRepository';
 import type { GeoBoundingBox } from '../../domain/value-objects/GeoBoundingBox';
 import type { SqliteStopRowDto } from './dto/SqliteStopRowDto';
-import { getDatabase } from './SqliteDatabase';
+import { getDatabase, queueDatabaseWrite } from './SqliteDatabase';
 import { SqliteStopMapper } from './mappers/SqliteStopMapper';
 
 const UPSERT_STOP = `
@@ -20,8 +22,20 @@ const UPSERT_STOP = `
 `;
 
 export class SqliteStopRepository implements IStopRepository {
-  public async initDatabase(): Promise<void> {
-    await getDatabase();
+  private initialLoad?: Promise<void>;
+
+  public initDatabase(): Promise<void> {
+    this.initialLoad ??= this.seedIfEmpty().catch((error: unknown) => {
+      this.initialLoad = undefined;
+      throw error;
+    });
+    return this.initialLoad;
+  }
+
+  private async seedIfEmpty(): Promise<void> {
+    const database = await getDatabase();
+    const first = await database.getFirstAsync('SELECT stop_id FROM stops WHERE is_active = 1 LIMIT 1');
+    if (!first) await this.saveStops(bundledStops.stops.map(ZtmApiMapper.toStopEntity));
   }
 
   public async getAllStops(): Promise<Stop[]> {
@@ -33,25 +47,21 @@ export class SqliteStopRepository implements IStopRepository {
   }
 
   public async saveStops(stops: Stop[]): Promise<void> {
-    const database = await getDatabase();
-    await database.withExclusiveTransactionAsync(async (transaction) => {
+    await queueDatabaseWrite((database) => database.withExclusiveTransactionAsync(async (transaction) => {
       await transaction.runAsync('UPDATE stops SET is_active = 0 WHERE is_active = 1');
-      for (const stop of stops) {
-        const row = SqliteStopMapper.toRow(stop);
-        await transaction.runAsync(
-          UPSERT_STOP,
-          row.stop_id,
-          row.stop_name,
-          row.stop_lat,
-          row.stop_lon,
-          row.stop_accuracy,
-          row.stop_desc,
-          row.stop_type,
-          row.zone_name,
-          1
-        );
+      const statement = await transaction.prepareAsync(UPSERT_STOP);
+      try {
+        for (const stop of stops) {
+          const row = SqliteStopMapper.toRow(stop);
+          await statement.executeAsync(
+            row.stop_id, row.stop_name, row.stop_lat, row.stop_lon, row.stop_accuracy,
+            row.stop_desc, row.stop_type, row.zone_name, 1
+          );
+        }
+      } finally {
+        await statement.finalizeAsync();
       }
-    });
+    }));
   }
 
   public async getStopsInBoundingBox(box: GeoBoundingBox): Promise<Stop[]> {
