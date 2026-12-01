@@ -43,7 +43,8 @@ yarn-error.*
 # Build artifacts
 *.apk
 *.aab
-.eas/
+/.eas/*
+!/.eas/workflows/
 
 *.zip
 
