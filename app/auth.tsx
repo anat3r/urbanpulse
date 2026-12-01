@@ -29,7 +29,7 @@ export default function AuthScreen() {
       useStore.getState().setUser(user);
       await useStore.getState().loadFavorites();
       setPassword('');
-      router.replace('/');
+      if (router.canGoBack()) router.back(); else router.replace('/');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Nie udało się zalogować.');
     } finally {
