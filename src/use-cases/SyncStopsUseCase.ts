@@ -4,13 +4,23 @@ import type { IZtmApiRepository } from '../domain/repositories/IZtmApiRepository
 
 export class SyncStopsUseCase {
   private lastRefreshAttempt: number | undefined;
+  private lastRefreshSuccess: number | undefined;
+  private refresh: Promise<Stop[]> | undefined;
 
   public async refreshIfNeeded(): Promise<Stop[] | null> {
+    if (this.refresh) return this.refresh;
     const now = Date.now();
-    if (this.lastRefreshAttempt !== undefined && now - this.lastRefreshAttempt < 86_400_000) return null;
+    const recentlyUpdated = this.lastRefreshSuccess !== undefined && now - this.lastRefreshSuccess < 86_400_000;
+    const recentlyAttempted = this.lastRefreshAttempt !== undefined && now - this.lastRefreshAttempt < 60_000;
+    if (recentlyUpdated || recentlyAttempted) return null;
     this.lastRefreshAttempt = now;
-    return this.execute(true);
+    this.refresh = this.execute(true).then((stops) => {
+      this.lastRefreshSuccess = Date.now();
+      return stops;
+    }).finally(() => { this.refresh = undefined; });
+    return this.refresh;
   }
+
   constructor(
     private readonly stopRepo: IStopRepository,
     private readonly apiRepo: IZtmApiRepository
