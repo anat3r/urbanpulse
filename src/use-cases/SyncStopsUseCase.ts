@@ -3,6 +3,14 @@ import type { IStopRepository } from '../domain/repositories/IStopRepository';
 import type { IZtmApiRepository } from '../domain/repositories/IZtmApiRepository';
 
 export class SyncStopsUseCase {
+  private lastRefreshAttempt: number | undefined;
+
+  public async refreshIfNeeded(): Promise<Stop[] | null> {
+    const now = Date.now();
+    if (this.lastRefreshAttempt !== undefined && now - this.lastRefreshAttempt < 86_400_000) return null;
+    this.lastRefreshAttempt = now;
+    return this.execute(true);
+  }
   constructor(
     private readonly stopRepo: IStopRepository,
     private readonly apiRepo: IZtmApiRepository
@@ -17,6 +25,7 @@ export class SyncStopsUseCase {
     }
 
     const remoteStops = await this.apiRepo.fetchStopsFromApi();
+    if (!remoteStops.length) throw new Error('ZTM zwrócił pustą listę przystanków.');
     await this.stopRepo.saveStops(remoteStops);
     return remoteStops;
   }
