@@ -1,4 +1,4 @@
-import { BusFront } from 'lucide-react-native';
+import { BusFront, Map } from 'lucide-react-native';
 import { Tabs } from 'expo-router';
 
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
@@ -22,6 +22,13 @@ export default function TabLayout() {
         options={{
           title: 'Odjazdy',
           tabBarIcon: ({ color }) => <BusFront size={24} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="two"
+        options={{
+          title: 'Mapa',
+          tabBarIcon: ({ color }) => <Map size={24} color={color} />,
         }}
       />
     </Tabs>
