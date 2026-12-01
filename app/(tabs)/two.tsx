@@ -1,187 +1,230 @@
 import { LocateFixed } from 'lucide-react-native';
-import { router } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentType, type RefAttributes } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentType, type RefAttributes } from 'react';
+import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { AndroidWebViewProps } from 'react-native-webview/lib/WebViewTypes';
 
 import { AppIconButton } from '@/components/ui/AppIconButton';
 import { getContainer } from '@/src/di/container';
 import type { Stop } from '@/src/domain/entities/Stop';
+import { isFreshVehicle, type Vehicle } from '@/src/domain/entities/Vehicle';
 import { GeoBoundingBox } from '@/src/domain/value-objects/GeoBoundingBox';
+import { formatSnapshotTime } from '@/src/presentation/incidents';
+import { parseMapMessage } from '@/src/presentation/mapBridge';
 import { MAP_HTML } from '@/src/presentation/mapHtml';
 import { useAppPalette } from '@/src/presentation/theme';
 import { useStore } from '@/src/store/useStore';
 
 const services = getContainer();
-// WebView 14.0.1 intersects platform-specific props into `never` under TypeScript 6.
+const MAP_SOURCE = { html: MAP_HTML };
+const VEHICLE_REFRESH_MS = 15_000;
 const MapWebView = WebView as unknown as ComponentType<AndroidWebViewProps & RefAttributes<WebView>>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 export default function MapTabScreen() {
   const palette = useAppPalette();
   const webView = useRef<WebView>(null);
-  const stopsReady = useRef<Promise<boolean> | null>(null);
   const visibleStops = useRef(new Map<number, Stop>());
-  const requestVersion = useRef(0);
-  const [locationLoading, setLocationLoading] = useState(false);
-  const [mapLoading, setMapLoading] = useState(true);
-  const [zoom, setZoom] = useState(14);
-  const [markerCount, setMarkerCount] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const visibleVehicles = useRef(new Map<number, Vehicle>());
+  const [box, setBox] = useState<GeoBoundingBox | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [locating, setLocating] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [tilesAvailable, setTilesAvailable] = useState<boolean | null>(null);
+  const [stopCount, setStopCount] = useState<number | null>(null);
+  const [snapshotTime, setSnapshotTime] = useState<number | null>(null);
+  const [observedAt, setObservedAt] = useState(() => Date.now());
+  const [vehicleCount, setVehicleCount] = useState(0);
+  const [feedError, setFeedError] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const favorites = useStore((state) => state.favorites);
   const pendingFavoriteIds = useStore((state) => state.pendingFavoriteIds);
 
-  useEffect(() => {
-    if (!mapLoading) {
-      webView.current?.injectJavaScript(
-        `window.stopScoutSetFavoriteIds(${JSON.stringify(favorites.map((stop) => stop.stopId))}, ${JSON.stringify(pendingFavoriteIds)}); true;`
-      );
-    }
-  }, [favorites, pendingFavoriteIds, mapLoading]);
-
-  useEffect(() => {
-    stopsReady.current = services.syncStops.execute().then(
-      () => true,
-      (cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : 'Nie udało się pobrać przystanków.');
-        return false;
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    let fetching = false;
+    async function refresh() {
+      if (fetching || (AppState.currentState !== null && AppState.currentState !== 'active')) return;
+      fetching = true;
+      try {
+        await services.monitorTransit.refreshVehicles();
+        if (active) setFeedError(false);
+      } catch {
+        if (active) setFeedError(true);
+      } finally {
+        fetching = false;
+        if (active) setRevision((value) => value + 1);
       }
-    );
-  }, []);
+    }
+    void refresh();
+    const timer = setInterval(() => void refresh(), VEHICLE_REFRESH_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+    services.syncStops.refreshIfNeeded().then((stops) => {
+      if (active && stops) setRevision((value) => value + 1);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, []));
 
-  async function updateViewport(message: Record<string, unknown>) {
-    const values = [message.minLat, message.maxLat, message.minLon, message.maxLon, message.zoom];
-    if (!values.every((value) => typeof value === 'number' && Number.isFinite(value))) return;
-    setZoom(message.zoom as number);
-    const version = ++requestVersion.current;
-    try {
-      const box = new GeoBoundingBox(
-        message.minLat as number, message.maxLat as number,
-        message.minLon as number, message.maxLon as number, message.zoom as number
-      );
-      if (!(await stopsReady.current)) return;
-      const stops = await services.getVisibleStops.execute(box);
-      if (version !== requestVersion.current) return;
+  useEffect(() => {
+    if (!ready) return;
+    webView.current?.injectJavaScript(
+      `window.stopScoutSetFavoriteIds(${JSON.stringify(favorites.map((stop) => stop.stopId))}, ${JSON.stringify(pendingFavoriteIds)}); true;`
+    );
+  }, [favorites, pendingFavoriteIds, ready]);
+
+  useEffect(() => {
+    if (!box || !ready) return;
+    let current = true;
+    services.getVisibleStops.execute(box).then((stops) => {
+      if (!current) return;
       visibleStops.current = new Map(stops.map((stop) => [stop.stopId, stop]));
-      setMarkerCount(stops.length);
-      const payload = stops.map((stop) => ({
-        id: stop.stopId, name: stop.stopName,
-        lat: stop.coordinates.latitude, lon: stop.coordinates.longitude,
+      setStopCount(stops.length);
+      const points = stops.map((stop) => ({
+        id: stop.stopId, name: stop.stopName, lat: stop.coordinates.latitude, lon: stop.coordinates.longitude,
         type: stop.stopType,
       }));
-      webView.current?.injectJavaScript(`window.stopScoutRenderStops(${JSON.stringify(payload)}); true;`);
-      setError(null);
-    } catch (cause) {
-      if (version === requestVersion.current) {
-        setError(cause instanceof Error ? cause.message : 'Nie udało się wyświetlić przystanków.');
-      }
-    }
+      webView.current?.injectJavaScript(`window.stopScoutRenderStops(${JSON.stringify(points)}); true;`);
+    }).catch(() => {
+      if (current) setMapError('Nie udało się odczytać przystanków.');
+    });
+    services.monitorTransit.vehiclesIn(box).then((snapshot) => {
+      if (!current) return;
+      const vehicles = snapshot?.items ?? [];
+      visibleVehicles.current = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]));
+      setSnapshotTime(snapshot?.updatedAt ?? null);
+      setVehicleCount(vehicles.length);
+      const now = Date.now();
+      setObservedAt(now);
+      const points = vehicles.map((vehicle) => ({
+        id: vehicle.id, line: vehicle.line, code: vehicle.code, destination: vehicle.destination,
+        delay: vehicle.delaySeconds, lat: vehicle.coordinates.latitude, lon: vehicle.coordinates.longitude,
+        fresh: isFreshVehicle(vehicle, now),
+      }));
+      webView.current?.injectJavaScript(`window.urbanPulseRenderVehicles(${JSON.stringify(points)}); true;`);
+    }).catch(() => {
+      if (current) setFeedError(true);
+    });
+    return () => { current = false; };
+  }, [box, ready, revision]);
+
+  function openReport(kind: 'stop' | 'vehicle', id: number, label: string) {
+    router.push({ pathname: '/report', params: { kind, id: String(id), label } });
   }
 
-  async function addFavorite(stopId: number) {
-    const stop = visibleStops.current.get(stopId);
-    if (!stop) return;
+  async function addFavorite(stop: Stop) {
     if (!useStore.getState().currentUser) {
       router.push('/auth');
       return;
     }
     try {
       await useStore.getState().addFavorite(stop);
-      setError(null);
+      setActionError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Nie udało się zapisać przystanku.');
+      setActionError(cause instanceof Error ? cause.message : 'Nie udało się zapisać przystanku.');
     }
   }
 
-  function confirmRemoveFavorite(stopId: number) {
-    const stop = visibleStops.current.get(stopId);
-    if (!stop) return;
-    Alert.alert(
-      'Usunąć z ulubionych?',
-      stop.stopName,
-      [
-        { text: 'Anuluj', style: 'cancel' },
-        {
-          text: 'Usuń', style: 'destructive',
-          onPress: () => {
-            void useStore.getState().removeFavorite(stopId).catch((cause: unknown) => {
-              setError(cause instanceof Error ? cause.message : 'Nie udało się usunąć przystanku.');
-            });
-          },
-        },
-      ]
-    );
+  function confirmRemoveFavorite(stop: Stop) {
+    Alert.alert('Usunąć z ulubionych?', stop.stopName, [
+      { text: 'Anuluj', style: 'cancel' },
+      { text: 'Usuń', style: 'destructive', onPress: () => {
+        void useStore.getState().removeFavorite(stop.stopId).catch(() => setActionError('Nie udało się usunąć przystanku.'));
+      } },
+    ]);
   }
 
   function handleMessage(event: WebViewMessageEvent) {
-    let message: unknown;
-    try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
-    if (!isRecord(message)) return;
-    if (message.type === 'MAP_ERROR') {
-      setError('Nie udało się wczytać mapy. Sprawdź połączenie z internetem.');
+    const message = parseMapMessage(event.nativeEvent.data);
+    if (!message) return;
+    if (message.kind === 'error') {
+      setMapError('Nie udało się uruchomić mapy.');
       return;
     }
-    if (message.type === 'VIEWPORT') void updateViewport(message);
-    const stopId = message.stopId;
-    if (typeof stopId !== 'number' || !Number.isSafeInteger(stopId) || !visibleStops.current.has(stopId)) return;
-    if (message.type === 'ADD_FAVORITE') void addFavorite(stopId);
-    if (message.type === 'REMOVE_FAVORITE') confirmRemoveFavorite(stopId);
-    if (message.type === 'OPEN_DEPARTURES') {
-      router.replace({ pathname: '/', params: { stopId: String(stopId) } });
+    if (message.kind === 'viewport') {
+      setReady(true);
+      setMapError(null);
+      setBox(message.box);
+      return;
+    }
+    if (message.kind === 'tiles') {
+      setTilesAvailable(message.available);
+      return;
+    }
+    if (message.kind === 'vehicle') {
+      const vehicle = visibleVehicles.current.get(message.id);
+      if (vehicle && isFreshVehicle(vehicle, Date.now())) {
+        openReport('vehicle', vehicle.id, `Linia ${vehicle.line} · ${vehicle.code}`);
+      }
+      return;
+    }
+    const stop = visibleStops.current.get(message.id);
+    if (!stop) return;
+    if (message.action === 'ADD_FAVORITE') void addFavorite(stop);
+    if (message.action === 'REMOVE_FAVORITE') confirmRemoveFavorite(stop);
+    if (message.action === 'REPORT_STOP') openReport('stop', stop.stopId, stop.stopName);
+    if (message.action === 'OPEN_DEPARTURES') {
+      router.navigate({ pathname: '/', params: { stopId: String(stop.stopId) } });
     }
   }
 
   async function centerOnUser() {
-    setLocationLoading(true);
-    setError(null);
+    setLocating(true);
+    setActionError(null);
     try {
       const position = await services.locationService.getCurrentPosition();
       if (!position) {
-        setError('Zezwól aplikacji na dostęp do lokalizacji, aby zobaczyć swoją pozycję.');
+        setActionError('Włącz uprawnienie do lokalizacji w ustawieniach telefonu.');
         return;
       }
-      webView.current?.injectJavaScript(
-        `window.stopScoutSetUserLocation(${position.latitude}, ${position.longitude}); true;`
-      );
-    } catch {
-      setError('Nie udało się pobrać aktualnej pozycji. Sprawdź ustawienia lokalizacji.');
+      webView.current?.injectJavaScript(`window.stopScoutSetUserLocation(${position.latitude}, ${position.longitude}); true;`);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Nie udało się ustalić pozycji GPS.');
     } finally {
-      setLocationLoading(false);
+      setLocating(false);
     }
   }
 
+  const cachedVehicles = feedError || (snapshotTime !== null && observedAt - snapshotTime > 120_000);
   return (
     <View style={[styles.container, { backgroundColor: palette.background }]}>
       <MapWebView
         ref={webView}
-        source={{ html: MAP_HTML, baseUrl: 'https://unpkg.com' }}
+        source={MAP_SOURCE}
         originWhitelist={['*']}
+        applicationNameForUserAgent="UrbanPulse/1.0"
         onMessage={handleMessage}
-        onLoadEnd={() => setMapLoading(false)}
-        onError={() => { setMapLoading(false); setError('Nie udało się wczytać mapy. Sprawdź połączenie z internetem.'); }}
+        onShouldStartLoadWithRequest={(request) => {
+          if (request.url === 'about:blank' || request.url.startsWith('data:text/html')) return true;
+          if (request.url === 'https://www.openstreetmap.org/copyright') {
+            void Linking.openURL(request.url).catch(() => setActionError('Nie można otworzyć informacji o mapie.'));
+          }
+          return false;
+        }}
+        onError={() => setMapError('Nie udało się uruchomić mapy.')}
         style={styles.map}
       />
-      <View style={styles.locationButton}>
-        <AppIconButton icon={LocateFixed} label="Pokaż moją lokalizację" onPress={() => void centerOnUser()} loading={locationLoading} disabled={mapLoading} />
+      <View style={styles.location}>
+        <AppIconButton icon={LocateFixed} label="Pokaż moją lokalizację" onPress={() => void centerOnUser()} loading={locating} disabled={!ready} />
       </View>
-      {mapLoading ? <View style={styles.loading}><ActivityIndicator color={palette.accent} /></View> : null}
-      {error ? (
-        <View style={[styles.error, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text style={{ color: palette.danger }}>{error}</Text>
-        </View>
-      ) : !mapLoading && (zoom < GeoBoundingBox.MIN_ZOOM_FOR_MARKERS || markerCount === 0) ? (
-        <View style={[styles.error, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text style={{ color: palette.mutedText }}>
-            {zoom < GeoBoundingBox.MIN_ZOOM_FOR_MARKERS
-              ? 'Powiększ mapę, aby zobaczyć przystanki.'
-              : 'Brak przystanków w widocznym obszarze.'}
+      {!ready && !mapError ? <View pointerEvents="none" style={styles.loading}><ActivityIndicator color={palette.accent} /></View> : null}
+      {(ready || mapError) ? <View pointerEvents="none" style={[styles.status, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+        {mapError || actionError ? <Text style={{ color: palette.danger }}>{mapError || actionError}</Text> : null}
+        {snapshotTime !== null ? (
+          <Text style={[styles.statusTitle, { color: palette.text }]}>
+            {cachedVehicles ? 'Zapisane pozycje' : 'Pojazdy w obszarze'} · {vehicleCount} · {formatSnapshotTime(snapshotTime)}
           </Text>
-        </View>
-      ) : null}
+        ) : <Text style={{ color: palette.mutedText }}>{feedError ? 'Pozycje pojazdów niedostępne bez sieci.' : 'Pobieranie pozycji pojazdów…'}</Text>}
+        {tilesAvailable === false ? <Text style={{ color: palette.mutedText }}>Podkład niedostępny · widok schematyczny</Text> : null}
+        {box && !box.shouldRenderMarkers() ? <Text style={{ color: palette.mutedText }}>Powiększ, aby zobaczyć przystanki.</Text>
+          : stopCount === 0 ? <Text style={{ color: palette.mutedText }}>Brak przystanków w tym obszarze.</Text> : null}
+      </View> : null}
     </View>
   );
 }
@@ -189,7 +232,8 @@ export default function MapTabScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { flex: 1 },
-  locationButton: { position: 'absolute', top: 16, right: 16 },
-  loading: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
-  error: { position: 'absolute', bottom: 16, left: 16, right: 16, borderWidth: 1, borderRadius: 12, padding: 12 },
+  location: { position: 'absolute', top: 16, right: 16 },
+  loading: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
+  status: { position: 'absolute', bottom: 24, left: 16, right: 16, gap: 4, padding: 10, borderWidth: 1, borderRadius: 12 },
+  statusTitle: { fontWeight: '700' },
 });
