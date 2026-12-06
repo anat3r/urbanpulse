@@ -1,4 +1,4 @@
-import { Heart, RefreshCw, Search, SunMoon, UserRound } from 'lucide-react-native';
+import { Flag, Heart, RefreshCw, Search, SunMoon, UserRound } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +14,7 @@ import { getContainer } from '@/src/di/container';
 import type { Departure } from '@/src/domain/entities/Departure';
 import type { Stop } from '@/src/domain/entities/Stop';
 import { formatDepartureTime } from '@/src/presentation/formatDepartureTime';
+import { formatSnapshotTime } from '@/src/presentation/incidents';
 import { useAppPalette } from '@/src/presentation/theme';
 import { useThemePreference, type ThemePreference } from '@/src/presentation/themePreference';
 import { useStore } from '@/src/store/useStore';
@@ -30,10 +31,11 @@ export default function HomeScreen() {
   const [stopsLoading, setStopsLoading] = useState(true);
   const [stopsError, setStopsError] = useState<string | null>(null);
   const [stopsVersion, setStopsVersion] = useState(0);
-  const [departures, setDepartures] = useState<Departure[]>([]);
+  const [departures, setDepartures] = useState<readonly Departure[]>([]);
   const [departuresForStopId, setDeparturesForStopId] = useState<number | null>(null);
   const [departuresLoading, setDeparturesLoading] = useState(false);
   const [departuresError, setDeparturesError] = useState<string | null>(null);
+  const [departureSnapshot, setDepartureSnapshot] = useState<{ stopId: number; time: number; cached: boolean } | null>(null);
   const [departuresVersion, setDeparturesVersion] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -62,15 +64,11 @@ export default function HomeScreen() {
       );
       setSelectingStop(loadedStops.length === 0);
 
-      // Older local databases have no type/area metadata. Keep their stops visible
-      // while trying to refresh those optional fields in the background.
-      if (loadedStops.length > 0 && loadedStops.every((stop) => !stop.stopType)) {
-        services.syncStops.execute(true).then((updatedStops) => {
-          if (!active) return;
-          setStops(updatedStops);
-          setSelectedStop((current) => updatedStops.find((stop) => stop.stopId === current?.stopId) ?? current);
-        }).catch(() => undefined);
-      }
+      services.syncStops.refreshIfNeeded().then((updatedStops) => {
+        if (!active || !updatedStops) return;
+        setStops(updatedStops);
+        setSelectedStop((current) => updatedStops.find((stop) => stop.stopId === current?.stopId) ?? updatedStops[0] ?? null);
+      }).catch(() => undefined);
     }).catch((cause: unknown) => {
       if (active) setStopsError(cause instanceof Error ? cause.message : 'Nie udało się pobrać przystanków.');
     }).finally(() => {
@@ -89,16 +87,32 @@ export default function HomeScreen() {
         setDeparturesError(null);
       }
     });
-    services.getLiveDepartures.execute(selectedStopId).then((result) => {
-      if (active) {
-        setDepartures(result);
-        setDeparturesForStopId(selectedStopId);
+    const stopId = selectedStopId;
+    async function loadDepartures() {
+      const monitor = services.monitorTransit;
+      const cached = await monitor.readDepartures(stopId).catch(() => null);
+      if (!active) return;
+      if (cached) {
+        setDepartures(cached.items);
+        setDeparturesForStopId(stopId);
+        setDepartureSnapshot({ stopId, time: cached.updatedAt, cached: true });
       }
-    }).catch((cause: unknown) => {
-      if (active) setDeparturesError(cause instanceof Error ? cause.message : 'Nie udało się pobrać odjazdów.');
-    }).finally(() => {
-      if (active) setDeparturesLoading(false);
-    });
+      try {
+        const live = await monitor.refreshDepartures(stopId);
+        if (!active) return;
+        setDepartures(live.items);
+        setDeparturesForStopId(stopId);
+        setDepartureSnapshot({ stopId, time: live.updatedAt, cached: false });
+      } catch {
+        if (active) {
+          if (cached) setDeparturesError('Brak połączenia z ZTM. Wyświetlamy zapisane odjazdy.');
+          else setDeparturesError('Nie można pobrać odjazdów. Brak zapisanych danych dla tego przystanku.');
+        }
+      } finally {
+        if (active) setDeparturesLoading(false);
+      }
+    }
+    void loadDepartures();
     return () => { active = false; };
   }, [selectedStopId, departuresVersion]);
 
@@ -198,6 +212,10 @@ export default function HomeScreen() {
                   />
                 </View>
                 <AppButton label="Zmień przystanek" icon={Search} onPress={() => setSelectingStop(true)} />
+                <AppButton label="Zgłoś incydent" variant="subtle" icon={Flag}
+                  onPress={() => router.push({ pathname: '/report', params: {
+                    kind: 'stop', id: String(activeStop.stopId), label: activeStop.stopName,
+                  } })} />
               </View>
               {actionError ? <Text style={[styles.error, { color: palette.danger }]}>{actionError}</Text> : null}
               <View style={styles.listHeading}>
@@ -205,6 +223,11 @@ export default function HomeScreen() {
                 <AppIconButton icon={RefreshCw} label="Odśwież odjazdy" onPress={refreshDepartures} loading={departuresLoading && visibleDepartures.length > 0} />
               </View>
               {departuresLoading && visibleDepartures.length === 0 ? <ActivityIndicator accessibilityLabel="Ładowanie odjazdów" color={palette.accent} /> : null}
+              {departureSnapshot && departureSnapshot.stopId === selectedStopId ? (
+                <Text style={{ color: palette.mutedText }}>
+                  {departureSnapshot.cached ? 'Zapisane · ' : 'Aktualizacja · '}{formatSnapshotTime(departureSnapshot.time)}
+                </Text>
+              ) : null}
               {departuresError ? <Text style={[styles.error, { color: palette.danger }]}>{departuresError}</Text> : null}
               <FlatList
                 data={visibleDepartures}

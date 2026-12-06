@@ -1,11 +1,23 @@
+import { LEAFLET_CSS, LEAFLET_JS } from './vendor/leaflet';
+
 export const MAP_HTML = `<!DOCTYPE html>
 <html lang="pl"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://tile.openstreetmap.org">
+<style>${LEAFLET_CSS}</style>
+<script>${LEAFLET_JS}</script>
 <style>
   html, body, #map { width: 100%; height: 100%; margin: 0; }
-  #map { font: 16px sans-serif; }
+  #map {
+    font: 16px sans-serif;
+    background-color: #e7eef0;
+    background-image: linear-gradient(#d5dfe2 1px, transparent 1px), linear-gradient(90deg, #d5dfe2 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .vehicle-pin { background: transparent; border: 0; }
+  .vehicle-badge { display: inline-flex; min-width: 24px; padding: 3px 6px; justify-content: center; border: 2px solid white; border-radius: 12px; background: #0e7490; color: #fff; box-shadow: 0 1px 5px #11182780; font: 800 12px sans-serif; }
+  .vehicle-badge.cached { background: #475569; }
+  .report-action { display: block; }
   .popup-stop-link { display: flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: #1d4ed8; font: 700 16px sans-serif; text-align: left; text-decoration: underline; }
   .popup-stop-link svg { width: 16px; height: 16px; flex: none; }
   .popup-action { margin-top: 9px; padding: 8px 10px; border: 0; border-radius: 7px; background: #1d4ed8; color: white; font-size: 14px; }
@@ -23,14 +35,12 @@ export const MAP_HTML = `<!DOCTYPE html>
   .stop-pin.mixed .stop-pin-body svg { width: 13px; height: 18px; }
   .stop-pin-star { display: none; position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border: 1px solid white; border-radius: 50%; background: #f59e0b; color: white; box-shadow: 0 1px 5px #11182780; align-items: center; justify-content: center; }
   .stop-pin-star svg { width: 11px; height: 11px; }
-  .stop-pin.favorite .stop-pin-star { display: flex; animation: favorite-pop 180ms ease-out; }
-  @keyframes favorite-pop { from { transform: scale(0.4); } to { transform: scale(1); } }
+  .stop-pin.favorite .stop-pin-star { display: flex; }
   .user-location-dot { position: relative; display: block; width: 16px; height: 16px; border: 3px solid white; border-radius: 50%; background: #0d9488; box-shadow: 0 1px 7px #11182799; }
-  .user-location-dot::before { content: ''; position: absolute; inset: -8px; border: 2px solid #0d9488; border-radius: 50%; animation: user-pulse 1.8s ease-out infinite; }
-  @keyframes user-pulse { 0% { transform: scale(0.5); opacity: 0.9; } 100% { transform: scale(1.5); opacity: 0; } }
   .map-legend { background: white; padding: 8px 10px; border-radius: 8px; box-shadow: 0 1px 6px #11182740; font: 12px sans-serif; line-height: 20px; }
   .map-legend-row { display: flex; align-items: center; gap: 7px; }
   .map-legend-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 1px #9ca3af; }
+  .map-legend-dot.vehicle { background: #0e7490; }
   .map-legend-dot.bus { background: #2563eb; }
   .map-legend-dot.tram { background: #dc2626; }
   .map-legend-dot.mixed { background: #7c3aed; }
@@ -41,18 +51,31 @@ export const MAP_HTML = `<!DOCTYPE html>
   (function() {
   if (!window.L) {
     document.getElementById('map').textContent = 'Nie udało się wczytać mapy. Sprawdź połączenie z internetem.';
-    window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MAP_ERROR' }));
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MAP_ERROR' }));
     return;
   }
-  var map = L.map('map').setView([54.352, 18.646], 14);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
-  }).addTo(map);
+  var map = L.map('map', { minZoom: 10, maxBounds: [[53.7, 17.5], [55.0, 19.8]] }).setView([54.352, 18.646], 14);
+  map.attributionControl.setPrefix(false);
+  L.control.scale({ imperial: false }).addTo(map);
+  function post(message) {
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message));
+  }
+  var tilesAvailable;
+  function notifyTileStatus(available) {
+    if (tilesAvailable === available) return;
+    tilesAvailable = available;
+    post({ type: available ? 'TILES_OK' : 'TILES_ERROR' });
+  }
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+  }).on('tileload', function() { notifyTileStatus(true); })
+    .on('tileerror', function() { notifyTileStatus(false); }).addTo(map);
+  map.attributionControl.addAttribution('Dane: ZTM Gdańsk');
   var legend = L.control({ position: 'topleft' });
   legend.onAdd = function() {
     var element = L.DomUtil.create('div', 'map-legend');
     [['bus', 'Autobus'], ['tram', 'Tramwaj'], ['mixed', 'Autobus i tramwaj'],
-      ['unknown', 'Typ nieznany'], ['favorite', 'Ulubione']].forEach(function(item) {
+      ['unknown', 'Typ nieznany'], ['favorite', 'Ulubione'], ['vehicle', 'Pojazd']].forEach(function(item) {
       var row = document.createElement('div');
       row.className = 'map-legend-row';
       var dot = document.createElement('span');
@@ -108,10 +131,10 @@ export const MAP_HTML = `<!DOCTYPE html>
   };
   function sendViewport() {
     var bounds = map.getBounds();
-    window.ReactNativeWebView.postMessage(JSON.stringify({
+    post({
       type: 'VIEWPORT', minLat: bounds.getSouth(), maxLat: bounds.getNorth(),
       minLon: bounds.getWest(), maxLon: bounds.getEast(), zoom: map.getZoom()
-    }));
+    });
   }
   window.stopScoutRenderStops = function(stops) {
     stopMarkers.clearLayers();
@@ -143,6 +166,9 @@ export const MAP_HTML = `<!DOCTYPE html>
       popup.appendChild(title);
       popup.appendChild(id);
       popup.appendChild(button);
+      popup.appendChild(reportButton('Zgłoś incydent', function() {
+        post({ type: 'REPORT_STOP', stopId: stop.id });
+      }));
       var icon = L.divIcon({
         className: 'stop-pin ' + type.css,
         html: '<span class="stop-pin-body">' + type.icon + '</span><span class="stop-pin-star">' + starIcon + '</span>',
@@ -151,6 +177,64 @@ export const MAP_HTML = `<!DOCTYPE html>
       var marker = L.marker([stop.lat, stop.lon], { icon: icon }).addTo(stopMarkers).bindPopup(popup);
       markerById[stop.id] = { marker: marker, button: button };
       updateFavoriteMarker(stop.id);
+    });
+  };
+  function reportButton(label, action) {
+    var button = document.createElement('button');
+    button.className = 'popup-action report-action';
+    button.textContent = label;
+    button.onclick = action;
+    return button;
+  }
+  var vehicleLayer = L.layerGroup().addTo(map);
+  var vehicleMarkers = new Map();
+  function vehicleIcon(vehicle) {
+    var badge = document.createElement('span');
+    badge.className = vehicle.fresh ? 'vehicle-badge' : 'vehicle-badge cached';
+    badge.textContent = vehicle.line;
+    return L.divIcon({ className: 'vehicle-pin', html: badge, iconSize: [36, 27], iconAnchor: [18, 14] });
+  }
+  function vehiclePopup(vehicle) {
+    var popup = document.createElement('div');
+    var title = document.createElement('strong');
+    title.textContent = 'Linia ' + vehicle.line + (vehicle.destination ? ' · ' + vehicle.destination : '');
+    var description = document.createElement('div');
+    var delay = vehicle.delay === null ? 'brak danych o opóźnieniu' :
+      (vehicle.delay > 0 ? '+' : '') + vehicle.delay + ' s';
+    description.textContent = 'Pojazd ' + vehicle.code + ' · ' + delay;
+    popup.appendChild(title);
+    popup.appendChild(description);
+    var action = reportButton(vehicle.fresh ? 'Zgłoś incydent' : 'Pozycja nieaktualna', function() {
+      post({ type: 'REPORT_VEHICLE', vehicleId: vehicle.id });
+    });
+    action.disabled = !vehicle.fresh;
+    popup.appendChild(action);
+    return popup;
+  }
+  window.urbanPulseRenderVehicles = function(vehicles) {
+    var ids = new Set(vehicles.map(function(vehicle) { return vehicle.id; }));
+    vehicleMarkers.forEach(function(entry, id) {
+      if (!ids.has(id)) {
+        vehicleLayer.removeLayer(entry.marker);
+        vehicleMarkers.delete(id);
+      }
+    });
+    vehicles.forEach(function(vehicle) {
+      var entry = vehicleMarkers.get(vehicle.id);
+      if (!entry) {
+        var marker = L.marker([vehicle.lat, vehicle.lon], { icon: vehicleIcon(vehicle), zIndexOffset: 500 })
+          .bindPopup(vehiclePopup(vehicle)).addTo(vehicleLayer);
+        vehicleMarkers.set(vehicle.id, { marker: marker, position: vehicle });
+        return;
+      }
+      var previous = entry.position;
+      if (previous.lat !== vehicle.lat || previous.lon !== vehicle.lon) entry.marker.setLatLng([vehicle.lat, vehicle.lon]);
+      if (previous.line !== vehicle.line || previous.fresh !== vehicle.fresh) entry.marker.setIcon(vehicleIcon(vehicle));
+      if (previous.line !== vehicle.line || previous.fresh !== vehicle.fresh ||
+          previous.delay !== vehicle.delay || previous.destination !== vehicle.destination || previous.code !== vehicle.code) {
+        entry.marker.setPopupContent(vehiclePopup(vehicle));
+      }
+      entry.position = vehicle;
     });
   };
   window.stopScoutSetUserLocation = function(lat, lon) {
