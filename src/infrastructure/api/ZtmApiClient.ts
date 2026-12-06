@@ -1,3 +1,4 @@
+import { requestJson } from './requestJson';
 import { Departure } from '../../domain/entities/Departure';
 import { Stop } from '../../domain/entities/Stop';
 import { IZtmApiRepository } from '../../domain/repositories/IZtmApiRepository';
@@ -41,7 +42,7 @@ function isDepartureDto(value: unknown): value is ZtmDepartureDto {
 
 export class ZtmApiClient implements IZtmApiRepository {
   public async fetchStopsFromApi(): Promise<Stop[]> {
-    const json = await this.requestJson(STOPS_URL, 'przystanków');
+    const json = await requestJson(STOPS_URL, 'przystanków');
     if (!isRecord(json)) throw new Error('Nieprawidłowy format listy przystanków ZTM.');
 
     // The feed includes future snapshots; its first date key is the current one.
@@ -73,7 +74,7 @@ export class ZtmApiClient implements IZtmApiRepository {
       throw new Error(`Nieprawidłowy identyfikator przystanku: ${stopId}`);
     }
 
-    const json = await this.requestJson(`${DEPARTURES_URL}?stopId=${stopId}`, 'odjazdów');
+    const json = await requestJson(`${DEPARTURES_URL}?stopId=${stopId}`, 'odjazdów');
     if (!isRecord(json) || !Array.isArray(json.departures)) {
       throw new Error('Brak tablicy odjazdów w odpowiedzi ZTM.');
     }
@@ -97,23 +98,6 @@ export class ZtmApiClient implements IZtmApiRepository {
     }
     this.reportRejected('odjazdów', rejected, json.departures.length);
     return departures;
-  }
-
-  private async requestJson(url: string, label: string): Promise<unknown> {
-    let response: Response;
-    try {
-      response = await fetch(url);
-    } catch (cause) {
-      throw new Error(`Błąd sieci podczas pobierania ${label} ZTM.`, { cause });
-    }
-    if (!response.ok) {
-      throw new Error(`Błąd HTTP podczas pobierania ${label} ZTM: ${response.status}.`);
-    }
-    try {
-      return await response.json();
-    } catch (cause) {
-      throw new Error(`Nieprawidłowy JSON podczas pobierania ${label} ZTM.`, { cause });
-    }
   }
 
   private reportRejected(label: string, rejected: number, total: number): void {
