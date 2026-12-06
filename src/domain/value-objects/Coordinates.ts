@@ -21,6 +21,10 @@ export class Coordinates {
   }
 
   public distanceToInMeters(other: Coordinates): number {
+    return Math.round(this.exactDistanceToInMeters(other));
+  }
+
+  public exactDistanceToInMeters(other: Coordinates): number {
     const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
     const latitudeDelta = toRadians(other.latitude - this.latitude);
     const longitudeDelta = toRadians(other.longitude - this.longitude);
@@ -28,6 +32,6 @@ export class Coordinates {
       Math.cos(toRadians(this.latitude)) * Math.cos(toRadians(other.latitude)) *
       Math.sin(longitudeDelta / 2) ** 2;
 
-    return Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    return 6371000 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
   }
 }
