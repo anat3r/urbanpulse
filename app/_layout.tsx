@@ -84,7 +84,7 @@ function RootLayoutNav() {
 
   return (
     <ThemeProvider value={theme}>
-      <Stack screenOptions={{ headerBackTitle: 'Wróć' }}>
+      <Stack screenOptions={{ headerBackTitle: 'Wróć', headerTransparent: false }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Odjazdy' }} />
         <Stack.Screen name="auth" options={{ title: 'Konto' }} />
         <Stack.Screen name="favorites" options={{ title: 'Ulubione' }} />
