@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, Search } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View, type ListRenderItem } from 'react-native';
 
 import type { Stop } from '@/src/domain/entities/Stop';
 import { filterStops, getStopAreas, type StopSort, type StopTypeFilter } from '@/src/presentation/filterStops';
@@ -36,6 +36,34 @@ function stopTypeLabel(type?: string): string {
   return 'Typ nieznany';
 }
 
+interface StopRowProps {
+  stop: Stop;
+  selected: boolean;
+  onSelect: (stop: Stop) => void;
+}
+
+const StopRow = memo(function StopRow({ stop, selected, onSelect }: StopRowProps) {
+  const palette = useAppPalette();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${stop.stopName}, ID ${stop.stopId}`}
+      onPress={() => onSelect(stop)}
+      style={({ pressed }) => [
+        styles.stopRow,
+        { backgroundColor: palette.surface, borderColor: selected ? palette.accent : palette.border },
+        pressed && styles.pressed,
+      ]}>
+      <View style={styles.stopInfo}>
+        <Text style={[styles.stopName, { color: palette.text }]}>{stop.stopName}</Text>
+        <Text style={[styles.details, { color: palette.mutedText }]}>ID {stop.stopId} · {stopTypeLabel(stop.stopType)}{stop.zoneName ? ` · ${stop.zoneName}` : ''}</Text>
+      </View>
+      {selected ? <Check size={20} color={palette.accent} /> : null}
+    </Pressable>
+  );
+});
+
 export function StopPicker({ stops, selectedStopId, onSelect, onCancel }: StopPickerProps) {
   const palette = useAppPalette();
   const [query, setQuery] = useState('');
@@ -58,6 +86,11 @@ export function StopPicker({ stops, selectedStopId, onSelect, onCancel }: StopPi
   const typeLabel = typeOptions.find((option) => option.value === type)?.label ?? 'Typ';
   const areaLabel = area === null ? 'Obszar' : area || 'Obszar nieznany';
   const sortLabel = sort === 'NAME' ? 'Nazwa A–Z' : 'ID rosnąco';
+
+  const renderStop = useCallback<ListRenderItem<Stop>>(
+    ({ item }) => <StopRow stop={item} selected={item.stopId === selectedStopId} onSelect={onSelect} />,
+    [selectedStopId, onSelect]
+  );
 
   function clearFilters() {
     setQuery('');
@@ -104,23 +137,7 @@ export function StopPicker({ stops, selectedStopId, onSelect, onCancel }: StopPi
         keyExtractor={(stop) => String(stop.stopId)}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.listContent}
-        renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${item.stopName}, ID ${item.stopId}`}
-            onPress={() => onSelect(item)}
-            style={({ pressed }) => [
-              styles.stopRow,
-              { backgroundColor: palette.surface, borderColor: item.stopId === selectedStopId ? palette.accent : palette.border },
-              pressed && styles.pressed,
-            ]}>
-            <View style={styles.stopInfo}>
-              <Text style={[styles.stopName, { color: palette.text }]}>{item.stopName}</Text>
-              <Text style={[styles.details, { color: palette.mutedText }]}>ID {item.stopId} · {stopTypeLabel(item.stopType)}{item.zoneName ? ` · ${item.zoneName}` : ''}</Text>
-            </View>
-            {item.stopId === selectedStopId ? <Check size={20} color={palette.accent} /> : null}
-          </Pressable>
-        )}
+        renderItem={renderStop}
         ListEmptyComponent={<Text style={[styles.empty, { color: palette.mutedText }]}>Brak przystanków dla wybranych filtrów.</Text>}
       />
       <OptionSheet

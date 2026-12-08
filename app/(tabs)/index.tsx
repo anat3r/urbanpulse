@@ -1,7 +1,7 @@
 import { Flag, Heart, RefreshCw, Search, SunMoon, UserRound } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
 
 import DepartureCard from '@/components/DepartureCard';
 import { FavoriteHeartButton } from '@/components/FavoriteHeartButton';
@@ -20,6 +20,15 @@ import { useThemePreference, type ThemePreference } from '@/src/presentation/the
 import { useStore } from '@/src/store/useStore';
 
 const services = getContainer();
+
+const renderDeparture: ListRenderItem<Departure> = ({ item }) => (
+  <DepartureCard
+    routeId={item.routeNumber.value}
+    headsign={item.headsign}
+    theoreticalTime={formatDepartureTime(item.theoreticalTime)}
+    delayInSeconds={item.delay.seconds}
+  />
+);
 
 export default function HomeScreen() {
   const palette = useAppPalette();
@@ -131,13 +140,13 @@ export default function HomeScreen() {
     }
   }
 
-  function selectStop(stop: Stop) {
+  const selectStop = useCallback((stop: Stop) => {
     if (requestedStopId) router.setParams({ stopId: '' });
     setSelectedStop(stop);
     setSelectingStop(false);
     setDepartures([]);
     setActionError(null);
-  }
+  }, [requestedStopId]);
 
   function retryStops() {
     setStopsLoading(true);
@@ -234,14 +243,7 @@ export default function HomeScreen() {
                 keyExtractor={(departure) => departure.id}
                 onRefresh={refreshDepartures}
                 refreshing={departuresLoading}
-                renderItem={({ item }) => (
-                  <DepartureCard
-                    routeId={item.routeNumber.value}
-                    headsign={item.headsign}
-                    theoreticalTime={formatDepartureTime(item.theoreticalTime)}
-                    delayInSeconds={item.delay.seconds}
-                  />
-                )}
+                renderItem={renderDeparture}
                 ListEmptyComponent={!departuresLoading && !departuresError
                   ? <Text style={[styles.empty, { color: palette.mutedText }]}>Brak najbliższych odjazdów.</Text>
                   : undefined}

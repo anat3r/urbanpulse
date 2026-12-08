@@ -1,7 +1,7 @@
 import { ArrowRight, Pencil } from 'lucide-react-native';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View, type ListRenderItem } from 'react-native';
 
 import { FavoriteHeartButton } from '@/components/FavoriteHeartButton';
 import { AppButton } from '@/components/ui/AppButton';
@@ -9,7 +9,7 @@ import type { Stop } from '@/src/domain/entities/Stop';
 import { useAppPalette } from '@/src/presentation/theme';
 import { useStore } from '@/src/store/useStore';
 
-function FavoriteRow({ stop, pending }: { stop: Stop; pending: boolean }) {
+const FavoriteRow = memo(function FavoriteRow({ stop, pending }: { stop: Stop; pending: boolean }) {
   const palette = useAppPalette();
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState(stop.notes ?? '');
@@ -88,7 +88,7 @@ function FavoriteRow({ stop, pending }: { stop: Stop; pending: boolean }) {
       {error ? <Text style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
     </View>
   );
-}
+});
 
 export default function FavoritesScreen() {
   const palette = useAppPalette();
@@ -106,6 +106,11 @@ export default function FavoritesScreen() {
     });
     return () => { active = false; };
   }, [currentUser]);
+
+  const renderFavorite = useCallback<ListRenderItem<Stop>>(
+    ({ item }) => <FavoriteRow stop={item} pending={pendingFavoriteIds.includes(item.stopId)} />,
+    [pendingFavoriteIds]
+  );
 
   if (!currentUser) {
     return (
@@ -125,7 +130,7 @@ export default function FavoritesScreen() {
         data={favorites}
         keyExtractor={(stop) => String(stop.stopId)}
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => <FavoriteRow stop={item} pending={pendingFavoriteIds.includes(item.stopId)} />}
+        renderItem={renderFavorite}
         ListEmptyComponent={!loading ? <Text style={[styles.empty, { color: palette.mutedText }]}>Nie masz jeszcze ulubionych przystanków.</Text> : undefined}
         contentContainerStyle={styles.listContent}
       />

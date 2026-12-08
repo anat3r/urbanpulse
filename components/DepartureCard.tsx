@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { RouteNumber } from '@/src/domain/value-objects/RouteNumber';
@@ -12,7 +13,7 @@ interface DepartureCardProps {
   delayInSeconds: number | null;
 }
 
-export default function DepartureCard({
+function DepartureCard({
   routeId,
   headsign,
   theoreticalTime,
@@ -36,6 +37,8 @@ export default function DepartureCard({
     </View>
   );
 }
+
+export default memo(DepartureCard);
 
 const styles = StyleSheet.create({
   cardContainer: {
