@@ -1,7 +1,7 @@
 export interface User {
-  id: string;
-  username: string;
-  passwordHash: string;
+  readonly id: string;
+  readonly username: string;
+  readonly passwordHash: string;
 }
 
 export type PublicUser = Pick<User, 'id' | 'username'>;
