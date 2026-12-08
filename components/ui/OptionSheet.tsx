@@ -22,7 +22,7 @@ export function OptionSheet<T extends string>({
 }: OptionSheetProps<T>) {
   const palette = useAppPalette();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Zamknij wybór" />
         <View style={[styles.sheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
