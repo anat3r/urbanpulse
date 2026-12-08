@@ -21,6 +21,17 @@ const MAP_SOURCE = { html: MAP_HTML };
 const VEHICLE_REFRESH_MS = 15_000;
 const MapWebView = WebView as unknown as ComponentType<AndroidWebViewProps & RefAttributes<WebView>>;
 
+function showLocationPermissionAlert() {
+  Alert.alert(
+    'Wymagane uprawnienia',
+    'Aplikacja potrzebuje dostępu do lokalizacji, aby wskazać Twoją pozycję na mapie.',
+    [
+      { text: 'Anuluj', style: 'cancel' },
+      { text: 'Otwórz ustawienia', onPress: () => void Linking.openSettings().catch(() => undefined) },
+    ]
+  );
+}
+
 export default function MapTabScreen() {
   const palette = useAppPalette();
   const webView = useRef<WebView>(null);
@@ -40,6 +51,32 @@ export default function MapTabScreen() {
   const [actionError, setActionError] = useState<string | null>(null);
   const favorites = useStore((state) => state.favorites);
   const pendingFavoriteIds = useStore((state) => state.pendingFavoriteIds);
+  const askedForLocation = useRef(false);
+
+  const centerOnUser = useCallback(async () => {
+    setLocating(true);
+    setActionError(null);
+    try {
+      const position = await services.locationService.getCurrentPosition();
+      if (!position) {
+        setActionError('Włącz uprawnienie do lokalizacji w ustawieniach telefonu.');
+        showLocationPermissionAlert();
+        return;
+      }
+      webView.current?.injectJavaScript(`window.stopScoutSetUserLocation(${position.latitude}, ${position.longitude}); true;`);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Nie udało się ustalić pozycji GPS.');
+    } finally {
+      setLocating(false);
+    }
+  }, []);
+
+  // Ask for location the first time the map is open and ready, not on every return to the tab.
+  useFocusEffect(useCallback(() => {
+    if (!ready || askedForLocation.current) return;
+    askedForLocation.current = true;
+    void centerOnUser();
+  }, [ready, centerOnUser]));
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -171,23 +208,6 @@ export default function MapTabScreen() {
     if (message.action === 'REPORT_STOP') openReport('stop', stop.stopId, stop.stopName);
     if (message.action === 'OPEN_DEPARTURES') {
       router.navigate({ pathname: '/', params: { stopId: String(stop.stopId) } });
-    }
-  }
-
-  async function centerOnUser() {
-    setLocating(true);
-    setActionError(null);
-    try {
-      const position = await services.locationService.getCurrentPosition();
-      if (!position) {
-        setActionError('Włącz uprawnienie do lokalizacji w ustawieniach telefonu.');
-        return;
-      }
-      webView.current?.injectJavaScript(`window.stopScoutSetUserLocation(${position.latitude}, ${position.longitude}); true;`);
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'Nie udało się ustalić pozycji GPS.');
-    } finally {
-      setLocating(false);
     }
   }
 
