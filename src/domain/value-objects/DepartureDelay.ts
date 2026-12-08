@@ -7,7 +7,8 @@ export class DepartureDelay {
   public readonly shouldAnimate: boolean;
 
   constructor(delayInSeconds: number | null | undefined) {
-    this.seconds = delayInSeconds ?? 0;
+    // NaN and Infinity carry no usable delay, so they are treated like a missing value.
+    this.seconds = Number.isFinite(delayInSeconds) ? Number(delayInSeconds) : 0;
 
     if (this.seconds <= 0) {
       this.severity = 'ON_TIME';

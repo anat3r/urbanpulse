@@ -10,6 +10,15 @@ describe('DepartureDelay', () => {
     }
   });
 
+  it('treats non-finite values as on time', () => {
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const delay = new DepartureDelay(value);
+      expect(delay.seconds).toBe(0);
+      expect(delay.formattedText).toBe('Na czas');
+      expect(delay.shouldAnimate).toBe(false);
+    }
+  });
+
   it('keeps minor delays in seconds and animates major delays in minutes', () => {
     expect(new DepartureDelay(119).formattedText).toBe('+119s');
     expect(new DepartureDelay(119).shouldAnimate).toBe(false);
