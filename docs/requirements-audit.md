@@ -1,6 +1,6 @@
 # UrbanPulse — audyt wymagań i weryfikacja
 
-Audyt bazowy obejmuje `feature/map` (`2b973ba`). Weryfikacja kodu końcowego obejmuje integrację od niezmienionego `main` (`dd11492`) przez wszystkie wcześniejsze gałęzie i etap A. Stan „lokalnie potwierdzone” opisuje wykonane testy na komputerze.
+Audyt bazowy obejmuje `feature/map` (`2b973ba`). Weryfikacja kodu końcowego obejmuje integrację od niezmienionego `main` (`dd11492`) przez wszystkie wcześniejsze gałęzie i etap A. Stan „lokalnie potwierdzone” opisuje wykonane testy na komputerze. Aktualizacja z 8 grudnia 2026: wszystkie gałęzie są scalone do `main` przez Pull Requesty, a aplikację uruchomiono na iPhonie w Expo Go.
 
 | Wymaganie | Źródło | Stan przed | Stan końcowy | Potwierdzenie |
 |---|---|---|---|---|
@@ -14,13 +14,13 @@ Audyt bazowy obejmuje `feature/map` (`2b973ba`). Weryfikacja kodu końcowego obe
 | SQLite WAL, indeksy, relacje, inicjalizacja | § 2, Data & Security | Częściowo | Potwierdzone na hostowym SQLite. Urządzenie do sprawdzenia | Asynchroniczne otwieranie, migracje addytywne, kolejka zapisów, test WAL/FK i transakcji. Przechowywane są dane lokalne i ostatnie migawki |
 | Bezpieczeństwo kont i odpowiedzi REST | Data & Security | Częściowo | Potwierdzone lokalnie | Zachowany bcryptjs z rejestracją generatora Expo Crypto. Nowe klienty walidują odpowiedzi, ISO UTC, wartości puste i limit czasu |
 | Optimistic UI, listy i nawigacja | § 3, UI & State | Częściowo | Potwierdzone lokalnie | Zustand pokazuje zgłoszenie przed zapisem i usuwa tylko nieudaną zmianę. Testy rollback i równoległego ładowania historii, FlatList i Expo Router |
-| Lokalizacja i mapa | § 4, Hardware & DevOps | Częściowo | Mapa potwierdzona lokalnie. Runtime GPS do sprawdzenia | Introspekcja Expo potwierdziła konfigurację Android i komunikat iOS. Chromium z zablokowanymi kaflami sprawdził render, obszar, kliknięcie raportu i stary marker |
+| Lokalizacja i mapa | § 4, Hardware & DevOps | Częściowo | Mapa i prośba o lokalizację sprawdzone na iPhonie w Expo Go. Android do sprawdzenia | Mapa pyta o zgodę przy pierwszym otwarciu. Introspekcja Expo potwierdziła konfigurację Android i komunikat iOS. Chromium z zablokowanymi kaflami sprawdził render, obszar, kliknięcie raportu i stary marker |
 | Animacja z native driver | § 5, UI & State | Zrealizowane | Zachowane | Wyróżnienie opóźnienia w komponencie `DelayHighlight` nadal korzysta z `useNativeDriver: true` |
-| Tests Jest, mocki, sztuczny zegar | § 6, QA | 14 testów w 6 zestawach | Potwierdzone, 31 testów w 11 zestawach | Zegar obejmuje geofencing i wygaśnięcie pojazdu/komunikatu. Mocki obejmują awarię dysku, sieci, cache i współbieżność |
+| Tests Jest, mocki, sztuczny zegar | § 6, QA | 14 testów w 6 zestawach | Potwierdzone, 47 testów w 15 zestawach | Zegar obejmuje geofencing, wygaśnięcie pojazdu/komunikatu, odjazdy wokół północy i odświeżanie przystanków. Mocki obejmują awarię dysku, sieci, cache i współbieżność |
 | Profil APK i automatyzacja | § 7, Hardware & DevOps | Częściowo | Konfiguracja potwierdzona lokalnie | `expo config --type introspect`, ręczny EAS job z profilem preview, sprawdzony YAML, eksport Hermes dla Android i iOS |
 | Standalone APK bez Metro, scrcpy, tryb samolotowy | § 7, Spotkanie 2 | Weryfikacja zewnętrzna | Otwarte | Brak Android SDK/ADB/scrcpy, Docker Engine niedostępny, brak skonfigurowanego zespołowego EAS. Żaden APK nie został zbudowany |
-| Git, role, szablon i ochrona main | Git, Spotkanie 1 | Częściowo | Historia i szablon potwierdzone lokalnie | Conventional Commits, osobne gałęzie i niezmieniona historia źródłowa. Ochrona i obowiązkowe statusy do skonfigurowania w GitHub |
-| Prawdziwe Code Review i udział członków | Git, Spotkanie 2 | Weryfikacja zewnętrzna | Otwarte | Wymaga rzeczywistych autorów, komentarzy w liniach, Approve i dowodów testów w PR |
+| Git, role, szablon i ochrona main | Git, Spotkanie 1 | Częściowo | Potwierdzone w GitHub | Gałęzie tematyczne i Pull Requesty. Reguła dla `main` wymaga PR i jednego zatwierdzenia oraz blokuje force push i usunięcie gałęzi |
+| Prawdziwe Code Review i udział członków | Git, Spotkanie 2 | Weryfikacja zewnętrzna
 | Obrona indywidualna | Spotkanie 2 | Weryfikacja zewnętrzna | Otwarte | Zespół prezentuje demo (5 min), audyt repo (5 min), znajomość własnego kodu (10 min) |
 | Outbox z B, grywalizacja z C | Warianty B i C | Nie dotyczy | Nie dotyczy | Wybrany wariant A |
 
@@ -30,6 +30,7 @@ Audyt bazowy obejmuje `feature/map` (`2b973ba`). Weryfikacja kodu końcowego obe
 - `npm run lint`, `npx --no-install tsc --noEmit`, `npm test` oraz `git diff --check dd11492...HEAD` przeszły w integracji.
 - `npx --no-install expo config --type introspect --json` potwierdził tożsamość i uprawnienia. `npx --no-install expo export --platform android` i odpowiednik dla iOS wyprodukowały pakiety Hermes około 7 MB.
 - Dane w pamięci, granice domeny i rollback sprawdzono w Jest. Schemat i działanie adapterów sprawdzono za pomocą `node:sqlite`. Mostek z rzeczywistym Leaflet sprawdzono w Chromium przy zablokowanym podkładzie. Pełny przebieg na natywnym urządzeniu pozostaje do sprawdzenia.
+- 8 grudnia 2026 na aktualnym kodzie: `npm run lint`, `npx --no-install tsc --noEmit` i `npm test` (47 testów) przeszły. Pokrycie linii `src/domain` i `src/use-cases` wynosi około 96%.
 
 ## Ograniczenia i decyzje
 
@@ -37,6 +38,6 @@ Zgłoszenia są zapisywane lokalnie i przypisane do konta na tym urządzeniu. Wa
 
 ## Ocena gotowości
 
-Obszar architektury (20), Zustand (15) oraz kod i testy są zweryfikowane lokalnie. SQLite/offline (15), sensory/mapa (15) i jakość/wdrożenie (15) wymagają dowodu na telefonie w zakresie działania platformy i samodzielnego APK. Kultura Git (10) wymaga rzeczywistych PR i ustawień repozytorium. Obrona (10) pozostaje pracą członków zespołu. Zespół powinien przejść [scenariusz odbioru](android-delivery.md), zanotować dowody wyników, a następnie przejrzeć własny zakres kodu.
+Obszar architektury (20), Zustand (15) oraz kod i testy są zweryfikowane lokalnie. SQLite/offline (15), sensory/mapa (15) i jakość/wdrożenie (15) wymagają dowodu na telefonie w zakresie działania platformy i samodzielnego APK. Kultura Git (10): PR i ochrona `main` są na miejscu. Obrona (10) pozostaje pracą członków zespołu. Zespół powinien przejść [scenariusz odbioru](android-delivery.md), zanotować dowody wyników, a następnie przejrzeć własny zakres kodu.
 
 [Instrukcja zespołowa](https://goluch.github.io/PAL/ProgUrzMobProj.html) · [Katalog danych ZTM Gdańsk](https://ckan.multimediagdansk.pl/dataset/tristar) · [Zasady korzystania z kafli OSM](https://operations.osmfoundation.org/policies/tiles/)

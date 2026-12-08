@@ -45,7 +45,7 @@ Jeżeli zespół otwiera te PR przed scaleniem zależności, opublikuj wskazane 
 
 ## Etap UrbanPulse — gałęzie i przegląd
 
-Wszystkie gałęzie z pierwszej tabeli nadal istnieją. Służą jako podstawa i mają status „przeniesiono i zweryfikowano lokalnie”. `main` zachowuje wyłącznie swój pierwszy commit `dd11492`.
+Stan na 8 grudnia 2026: gałęzie z obu tabel zostały scalone do `main` przez Pull Requesty (merge commit), a późniejsze poprawki powstają na gałęziach `fix/*`. Tabela poniżej i kolumna „Stan” opisują moment przygotowania gałęzi.
 
 | Nowa gałąź | Zakres | Rola | Rodzic / zależności | Pierwsza baza PR | Stan |
 |---|---|---|---|---|---|
@@ -68,6 +68,6 @@ live-map + transit-data (ostatnie poprawki) + android-delivery + urbanpulse-plan
 
 Stosy można przeglądać równolegle. Gałęzie pojedynczych zależności porównuj od razu z rodzicem. Do przeglądu wielokrotnych zależności zapisz wskazany SHA jako tymczasowy ref `feature/review-*-base`. Po wejściu wszystkich zależności do `main` przestaw bazę istniejącego PR na `main`, przejrzyj odświeżony diff, ponów testy i w razie potrzeby zatwierdzenie. Scalanie typu merge commit zachowuje SHA wymagane przez stos.
 
-Na końcu scalaj gałęzie, gdy ich zależności są gotowe. `incident-domain` i `android-delivery` mogą wejść wcześniej. Po podstawach potrzebne są `transit-data`, `mobility-ui` i `live-map`. `urbanpulse-plan` można przeglądać od gotowego `feature/map`. Końcowa gałąź dokumentacyjna opiera się na zweryfikowanej integracji.
+Scalanie zakończono: najpierw gałęzie zależne trafiły do swoich baz, a pozostałe commity wprowadził do `main` końcowy PR #25 z gałęzi `feature/urbanpulse-audit`.
 
 [Plan i status prac](urbanpulse-plan.md) · [Audyt](requirements-audit.md) · [APK i obrona](android-delivery.md)

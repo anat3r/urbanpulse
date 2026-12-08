@@ -1,6 +1,6 @@
 # UrbanPulse
 
-UrbanPulse / Stop Scout Pro to zespołowy projekt aplikacji mobilnej w wariancie A. Korzysta z Expo SDK 58, Expo Router i TypeScript. Szkielet `main` uruchamia ekran startowy, a moduły bazowe są przygotowane w osobnych gałęziach.
+UrbanPulse / Stop Scout Pro to zespołowy projekt aplikacji mobilnej w wariancie A. Korzysta z Expo SDK 58, Expo Router i TypeScript. Gałąź `main` zawiera pełną aplikację.
 
 ## Uruchomienie lokalne
 
@@ -11,9 +11,8 @@ npm ci
 npm start
 npm run lint
 npx tsc --noEmit
+npm test
 ```
-
-Skrypt `npm test` jest dostępny na gałęziach zawierających testy. Gałąź feature/urbanpulse-audit udostępnia zweryfikowane drzewo integracyjne wariantu A.
 
 ## Architektura
 
@@ -23,6 +22,6 @@ Skrypt `npm test` jest dostępny na gałęziach zawierających testy. Gałąź f
 
 [Instrukcja integracji i podział ról](docs/integration.md) · [Plan wariantu A](docs/urbanpulse-plan.md) · [Audyt](docs/requirements-audit.md) · [APK i obrona](docs/android-delivery.md)
 
-Punktem wyjścia jest projekt indywidualny Stop Scout. Kod przeniesiono z drzewa roboczego opartego na commicie `dce9e2cda2f2b87139ee646c62ad87eae1b20c6b`. Obejmuje ono także nowsze pliki mapy, GPS, Jest, profilu EAS, konfiguracji i zasobów. Historia tego repozytorium dokumentuje przeniesienie kodu i późniejszą pracę zespołu.
+Projekt rozwija aplikację Stop Scout z instrukcji laboratoryjnej. Zespół przeniósł ją do architektury warstwowej i rozbudował o funkcje wariantu A.
 
 [Instrukcja zespołowa](https://goluch.github.io/PAL/ProgUrzMobProj.html) · [Instrukcja Stop Scout](https://goluch.github.io/PAL/ProgUrzMob.html)
