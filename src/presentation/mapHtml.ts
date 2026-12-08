@@ -39,6 +39,7 @@ export const MAP_HTML = `<!DOCTYPE html>
   .user-location-dot { position: relative; display: block; width: 16px; height: 16px; border: 3px solid white; border-radius: 50%; background: #0d9488; box-shadow: 0 1px 7px #11182799; }
   .map-legend { background: white; padding: 8px 10px; border-radius: 8px; box-shadow: 0 1px 6px #11182740; font: 12px sans-serif; line-height: 20px; }
   .map-legend-row { display: flex; align-items: center; gap: 7px; }
+  .leaflet-container .leaflet-control-attribution { font-size: 10px; }
   .map-legend-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 1px #9ca3af; }
   .map-legend-dot.vehicle { background: #0e7490; }
   .map-legend-dot.bus { background: #2563eb; }
