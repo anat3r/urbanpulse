@@ -9,6 +9,7 @@ import { CryptoUserIdGenerator } from '../infrastructure/auth/CryptoUserIdGenera
 import { ExpoLocationService } from '../infrastructure/location/ExpoLocationService';
 import { SqliteAuthRepository } from '../infrastructure/storage/SqliteAuthRepository';
 import { SqliteStopRepository } from '../infrastructure/storage/SqliteStopRepository';
+import { SqliteThemePreferenceStorage } from '../infrastructure/storage/SqliteThemePreferenceStorage';
 import { GetLiveDeparturesUseCase } from '../use-cases/GetLiveDeparturesUseCase';
 import { LoginUserUseCase } from '../use-cases/LoginUserUseCase';
 import { RegisterUserUseCase } from '../use-cases/RegisterUserUseCase';
@@ -35,6 +36,7 @@ function createContainer() {
     stopRepository,
     authRepository,
     locationService,
+    themePreferenceStorage: new SqliteThemePreferenceStorage(),
     getLiveDepartures: liveDepartures,
     syncStops: new SyncStopsUseCase(stopRepository, apiRepository),
     registerUser: new RegisterUserUseCase(authRepository, passwordHasher, idGenerator),

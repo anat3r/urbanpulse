@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
-import { SqliteThemePreferenceStorage } from '@/src/infrastructure/storage/SqliteThemePreferenceStorage';
+import { getContainer } from '@/src/di/container';
 import { darkPalette, lightPalette } from '@/src/presentation/theme';
 import { applyThemePreference, ThemePreferenceProvider, type ThemePreference } from '@/src/presentation/themePreference';
 
@@ -21,7 +21,7 @@ export const unstable_settings = {
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
 
-const themePreferenceStorage = new SqliteThemePreferenceStorage();
+const { themePreferenceStorage } = getContainer();
 
 export default function RootLayout() {
   const [themePreference, setThemePreference] = useState<ThemePreference | null>(null);
